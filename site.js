@@ -236,6 +236,11 @@
   /* у «измениться», «покаяться» основа «измени-», «покая-» шире слова: она находит и «изменили», «покаяние».
      Точнее — «изменит-», «покаят-»: где совпало и оно, тот ответ выше («измениться» → «Люди не меняются?», а не «Не изменили ли Библию?») */
   function strict(q){return raw(q).map(function(w){var b=stem(w);return b.length>=7&&/ться$/.test(w)?b.slice(0,-1):''})}
+  /* однокоренные слова, у которых в корне меняются буквы: сами по основе они друг друга не находят.
+     Её просьба 03.12: на «прощать» показывать и «простить», и «прощение». Сравниваем начало слова, как оно введено:
+     «простой» не начинается ни с одного из этих корней и сюда не попадает */
+  var ROOTS=[['проща','прощен','прощу','прости','простя'],['грех','греш'],['церков','церкв'],['любов','любв','люби','любя'],['отец','отц']];
+  function family(w){for(var i=0;i<ROOTS.length;i++)if(ROOTS[i].some(function(r){return w.indexOf(r)===0}))return ROOTS[i];return null}
   /* редкое слово важнее частого: «динозавры» говорит о вопросе больше, чем «Библия» */
   var DF={};
   function prep(it){if(!it._w){it._w=[words(it.title),words(it.keys||''),words(it.text||'')];it._t=terms(it.title)}}
@@ -260,14 +265,17 @@
       }
       return {items:found,good:found.length>0};
     }
-    var wt=ws.map(function(w){return weight(' '+w)}),all=wt.reduce(function(a,b){return a+b},0),sw=strict(q);
+    var wt=ws.map(function(w){return weight(' '+w)}),all=wt.reduce(function(a,b){return a+b},0),sw=strict(q),fam=raw(q).map(family),one=ws.length===1&&nq.indexOf(' ')<0;
+    /* есть ли в строке это слово — или однокоренное из ROOTS */
+    function has(str,i){return fam[i]?fam[i].some(function(r){return str.indexOf(' '+r)>-1}):str.indexOf(' '+ws[i])>-1}
     var res=D.search.map(function(it){
       prep(it);
       var tl=it._w[0],ks=it._w[1],hay=it._w[2],s=0,hit=0,inTitle=0,n=0;
       /* слово ищем с начала слова: «ад» не должен находиться внутри «страдания» */
-      ws.forEach(function(w,i){w=' '+w;var k=wt[i];if(tl.indexOf(w)>-1){s+=3*k;hit+=k;inTitle++}else if(ks.indexOf(w)>-1){s+=2*k;hit+=k}else if(hay.indexOf(w)>-1){s+=.6*k;hit+=.5*k}
+      ws.forEach(function(w,i){var k=wt[i];if(has(tl,i)){s+=3*k;hit+=k;inTitle++}else if(has(ks,i)){s+=2*k;hit+=k}else if(has(hay,i)){s+=.6*k;hit+=.5*k}
         if(sw[i]&&(tl.indexOf(' '+sw[i])>-1||ks.indexOf(' '+sw[i])>-1)){s+=1.5*k;n+=ks.split(' '+sw[i]).length-1}});
-      if(nq.length>3&&tl.indexOf(' '+nq)>-1)s+=10;
+      /* одно слово в заголовке — сильно выше; однокоренное в заголовке («простить» на «прощать») — так же */
+      if(nq.length>3&&tl.indexOf(' '+nq)>-1||one&&fam[0]&&has(tl,0))s+=10;
       /* вопрос из нескольких слов целиком совпал с готовой фразой в ключах: «не могу себя простить» */
       else if(nq.indexOf(' ')>-1&&(ks+' ').indexOf(' '+nq+' ')>-1)s+=6;
       /* при равенстве выше тот, чей заголовок почти целиком совпал с вопросом */
@@ -275,7 +283,7 @@
       if(it.kind==='Вопрос')s+=.3;
       /* выше тот, у кого совпало больше слов вопроса, а не одно частое слово */
       var c=hit/all;
-      return {it:it,s:s*(.4+c),c:c,n:n};
+      return {it:it,s:s*(.4+c),c:c,n:n,key:one&&(has(tl,0)||has(ks,0))};
     /* при равных очках выше тот, у кого точное «изменит-» чаще в ключах: про это и вопрос */
     }).filter(function(x){return x.s>.3}).sort(function(a,b){return b.s-a.s||b.n-a.n});
     /* «хорошо нашлось», если у лучшего результата совпала хотя бы половина значимых слов в заголовке или ключевых словах */
@@ -285,7 +293,9 @@
        («Троица» → словарь и «Как Бог может быть один…») */
     var top=best;
     if(good&&best.it.kind==='Словарь'){var art=res.filter(function(x){return x.it.kind!=='Словарь'})[0];if(art&&art.c>=.6)top=art}
-    if(good)res=res.filter(function(x){return x.s>=top.s*.4});
+    /* искали одно слово — показываем всё, где оно (или однокоренное) есть в заголовке или ключах, сильные совпадения первыми:
+       на «устал» — не только «Бог не устал меня прощать?» */
+    if(good)res=res.filter(function(x){return x.s>=top.s*.4||x.key});
     /* если ответа нет, предлагаем только то, что совпало хотя бы наполовину */
     else res=res.filter(function(x){return x.c>=.5});
     return {items:res.map(function(x){return x.it}),good:good};
